@@ -75,7 +75,7 @@ jobs:
         run: |
           go build -trimpath \
             -ldflags "-s -w -X 'github.com/sagernet/sing-box/constant.Version=${{ needs.get-version.outputs.stable_version }}'" \
-            -tags "with_quic,with_utls,with_clash_api,with_gvisor,with_cloudflared" \
+            -tags "with_quic,with_utls,with_clash_api,with_gvisor,with_acme,with_cloudflared" \
             -o sing-box \
             ./cmd/sing-box
 
