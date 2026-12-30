@@ -100,7 +100,7 @@ jobs:
           set -xeuo pipefail
           go mod download github.com/sagernet/cronet-go/lib/darwin_arm64
           LIBCRONET_DIR=$(go list -m -f '{{.Dir}}' github.com/sagernet/cronet-go/lib/darwin_arm64)
-          python3 - "$LIBCRONET_DIR/libcronet.a" > objc_msgSend_stubs.s <<'PY'
+          python3 - "$LIBCRONET_DIR/libcronet.a" > "$RUNNER_TEMP/objc_msgSend_stubs.s" <<'PY'
           import subprocess, sys
           nm = subprocess.check_output(["nm", "-u", sys.argv[1]], text=True)
           sels = sorted({line.strip().split()[-1] for line in nm.splitlines()
@@ -136,8 +136,8 @@ jobs:
               print(f"L_sel_{i}:")
               print(f'    .asciz "{sel}"')
           PY
-          "$CC" -c objc_msgSend_stubs.s -o objc_msgSend_stubs.o
-          echo "STUBS_OBJ=$PWD/objc_msgSend_stubs.o" >> "$GITHUB_ENV"
+          "$CC" -c "$RUNNER_TEMP/objc_msgSend_stubs.s" -o "$RUNNER_TEMP/objc_msgSend_stubs.o"
+          echo "STUBS_OBJ=$RUNNER_TEMP/objc_msgSend_stubs.o" >> "$GITHUB_ENV"
 
       - name: Setup Chromium toolchain
         if: matrix.platform.chromium
