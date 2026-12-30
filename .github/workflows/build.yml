@@ -98,6 +98,7 @@ jobs:
         working-directory: sing-box
         run: |
           set -xeuo pipefail
+          go mod download github.com/sagernet/cronet-go/lib/darwin_arm64
           LIBCRONET_DIR=$(go list -m -f '{{.Dir}}' github.com/sagernet/cronet-go/lib/darwin_arm64)
           python3 - "$LIBCRONET_DIR/libcronet.a" > objc_msgSend_stubs.s <<'PY'
           import subprocess, sys
