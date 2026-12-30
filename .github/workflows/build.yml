@@ -45,7 +45,7 @@ jobs:
       matrix:
         target: [stable, latest]
         platform:
-          - { goos: linux, goarch: amd64, runner: ubuntu-latest, output: sing-box-linux-amd64 }
+          - { goos: linux, goarch: amd64, runner: ubuntu-latest, output: sing-box-linux-amd64, chromium: true }
           - { goos: android, goarch: arm64, runner: ubuntu-latest, output: sing-box-android-arm64, ndk: true }
           - { goos: darwin, goarch: arm64, runner: macos-latest, output: sing-box-darwin-arm64 }
 
@@ -78,6 +78,23 @@ jobs:
           repository: SagerNet/sing-box
           ref: ${{ steps.resolve.outputs.version }}
           path: sing-box
+
+      - name: Setup Chromium toolchain
+        if: matrix.platform.chromium
+        run: |
+          set -xeuo pipefail
+          CRONET_GO_VERSION=$(cat sing-box/.github/CRONET_GO_VERSION)
+          git init ~/cronet-go
+          git -C ~/cronet-go remote add origin https://github.com/sagernet/cronet-go.git
+          git -C ~/cronet-go sparse-checkout set --no-cone '/*' '!/lib'
+          git -C ~/cronet-go fetch --depth=1 --filter=blob:none origin "$CRONET_GO_VERSION"
+          git -C ~/cronet-go checkout FETCH_HEAD
+          git -C ~/cronet-go submodule update --init --recursive --depth=1
+          rm -f ~/cronet-go/naiveproxy/src/build/linux/sysroot_scripts/keyring.gpg
+          (cd ~/cronet-go && GPG_TTY=/dev/null ./naiveproxy/src/build/linux/sysroot_scripts/generate_keyring.sh)
+          cd ~/cronet-go
+          go run ./cmd/build-naive --target=linux/${{ matrix.platform.goarch }} download-toolchain
+          go run ./cmd/build-naive --target=linux/${{ matrix.platform.goarch }} env >> "$GITHUB_ENV"
 
       - name: Build
         working-directory: sing-box
