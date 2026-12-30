@@ -101,12 +101,12 @@ jobs:
           go mod download github.com/sagernet/cronet-go/lib/darwin_arm64
           LIBCRONET_DIR=$(go list -m -f '{{.Dir}}' github.com/sagernet/cronet-go/lib/darwin_arm64)
           python3 - "$LIBCRONET_DIR/libcronet.a" > "$RUNNER_TEMP/objc_msgSend_stubs.s" <<'PY'
-          import subprocess, sys
-          nm = subprocess.check_output(["nm", "-u", sys.argv[1]], text=True)
-          sels = sorted({line.strip().split()[-1] for line in nm.splitlines()
-                         if line.strip().startswith("_objc_msgSend$")})
+          import re, sys
+          data = open(sys.argv[1], "rb").read()
+          sels = sorted({m.decode() for m in re.findall(rb"_objc_msgSend\$[A-Za-z0-9_:$]+", data)})
           print(".text")
           for i, sym in enumerate(sels):
+              print("    .p2align 2")
               print(f'.globl "{sym}"')
               print(f'"{sym}":')
               print(f"    adrp x16, L_sel_{i}@PAGE")
