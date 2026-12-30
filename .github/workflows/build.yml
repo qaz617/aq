@@ -84,7 +84,7 @@ jobs:
         run: |
           set -xeuo pipefail
           mkdir -p "$RUNNER_TEMP/osxcross"
-          docker create --name osxcross crazymax/osxcross:26.5-debian
+          docker create --name osxcross crazymax/osxcross:26.5-debian true
           docker cp osxcross:/osxcross/. "$RUNNER_TEMP/osxcross"
           docker rm osxcross
           echo "$RUNNER_TEMP/osxcross/bin" >> "$GITHUB_PATH"
