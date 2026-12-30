@@ -88,7 +88,55 @@ jobs:
           docker cp osxcross:/osxcross/. "$RUNNER_TEMP/osxcross"
           docker rm osxcross
           echo "$RUNNER_TEMP/osxcross/bin" >> "$GITHUB_PATH"
-          echo "OSXCROSS_LIB=$RUNNER_TEMP/osxcross/lib" >> "$GITHUB_ENV"
+          OSXCROSS_CC="$(ls "$RUNNER_TEMP/osxcross/bin"/aarch64-apple-darwin*-clang | head -n 1)"
+          echo "CC=$OSXCROSS_CC" >> "$GITHUB_ENV"
+          echo "CXX=${OSXCROSS_CC%-clang}-clang++" >> "$GITHUB_ENV"
+          echo "LD_LIBRARY_PATH=$RUNNER_TEMP/osxcross/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" >> "$GITHUB_ENV"
+
+      - name: Generate ObjC selector stubs
+        if: matrix.platform.osxcross
+        working-directory: sing-box
+        run: |
+          set -xeuo pipefail
+          LIBCRONET_DIR=$(go list -m -f '{{.Dir}}' github.com/sagernet/cronet-go/lib/darwin_arm64)
+          python3 - "$LIBCRONET_DIR/libcronet.a" > objc_msgSend_stubs.s <<'PY'
+          import subprocess, sys
+          nm = subprocess.check_output(["nm", "-u", sys.argv[1]], text=True)
+          sels = sorted({line.strip().split()[-1] for line in nm.splitlines()
+                         if line.strip().startswith("_objc_msgSend$")})
+          print(".text")
+          for i, sym in enumerate(sels):
+              print(f'.globl "{sym}"')
+              print(f'"{sym}":')
+              print(f"    adrp x16, L_sel_{i}@PAGE")
+              print(f"    add x16, x16, L_sel_{i}@PAGEOFF")
+              print("    b L_objc_msgSend_shim")
+          print("L_objc_msgSend_shim:")
+          print("    sub sp, sp, #320")
+          for off in range(0, 128, 16):
+              print(f"    stp x{off // 8}, x{off // 8 + 1}, [sp, #{off}]")
+          print("    str x30, [sp, #296]")
+          for i, off in enumerate(range(144, 272, 32)):
+              print(f"    stp q{i * 2}, q{i * 2 + 1}, [sp, #{off}]")
+          print("    mov x0, x16")
+          print("    bl _sel_registerName")
+          print("    str x0, [sp, #288]")
+          for off in range(0, 128, 16):
+              print(f"    ldp x{off // 8}, x{off // 8 + 1}, [sp, #{off}]")
+          print("    ldr x30, [sp, #296]")
+          for i, off in enumerate(range(144, 272, 32)):
+              print(f"    ldp q{i * 2}, q{i * 2 + 1}, [sp, #{off}]")
+          print("    ldr x1, [sp, #288]")
+          print("    add sp, sp, #320")
+          print("    b _objc_msgSend")
+          print(".section __TEXT,__cstring,cstring_literals")
+          for i, sym in enumerate(sels):
+              sel = sym[len("_objc_msgSend$"):].replace("\\", "\\\\").replace('"', '\\"')
+              print(f"L_sel_{i}:")
+              print(f'    .asciz "{sel}"')
+          PY
+          "$CC" -c objc_msgSend_stubs.s -o objc_msgSend_stubs.o
+          echo "STUBS_OBJ=$PWD/objc_msgSend_stubs.o" >> "$GITHUB_ENV"
 
       - name: Setup Chromium toolchain
         if: matrix.platform.chromium
@@ -119,13 +167,9 @@ jobs:
             TOOLCHAIN="${NDK_PATH}/toolchains/llvm/prebuilt/linux-x86_64/bin"
             export CC="${TOOLCHAIN}/aarch64-linux-android23-clang"
             export CXX="${TOOLCHAIN}/aarch64-linux-android23-clang++"
-          elif [[ -n "${OSXCROSS_LIB:-}" ]]; then
-            export LD_LIBRARY_PATH="${OSXCROSS_LIB}${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-            export CC="$(ls "${RUNNER_TEMP}/osxcross/bin"/aarch64-apple-darwin*-clang | head -n 1)"
-            export CXX="${CC%-clang}-clang++"
           fi
           go build -trimpath \
-            -ldflags "-s -w -X 'github.com/sagernet/sing-box/constant.Version=${{ steps.resolve.outputs.version }}'" \
+            -ldflags "-s -w -X 'github.com/sagernet/sing-box/constant.Version=${{ steps.resolve.outputs.version }}' -extldflags '${STUBS_OBJ:-}'" \
             -tags "${{ env.BUILD_TAGS }}" \
             -o sing-box \
             ./cmd/sing-box
