@@ -15,6 +15,8 @@ env:
 jobs:
   get-version:
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
     outputs:
       stable_version: ${{ steps.get_stable.outputs.version }}
       latest_version: ${{ steps.get_latest.outputs.version }}
@@ -23,14 +25,14 @@ jobs:
       - name: Get stable version
         id: get_stable
         run: |
-          VERSION=$(curl -s https://api.github.com/repos/SagerNet/sing-box/releases/latest | jq -r '.tag_name')
+          VERSION=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/SagerNet/sing-box/releases/latest | jq -r '.tag_name')
           echo "version=$VERSION" >> $GITHUB_OUTPUT
           echo "Stable version: $VERSION"
 
       - name: Get latest version
         id: get_latest
         run: |
-          LATEST=$(curl -s https://api.github.com/repos/SagerNet/sing-box/releases | jq -r '.[0]')
+          LATEST=$(curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" https://api.github.com/repos/SagerNet/sing-box/releases | jq -r '.[0]')
           VERSION=$(echo "$LATEST" | jq -r '.tag_name')
           IS_PRERELEASE=$(echo "$LATEST" | jq -r '.prerelease')
           echo "version=$VERSION" >> $GITHUB_OUTPUT
